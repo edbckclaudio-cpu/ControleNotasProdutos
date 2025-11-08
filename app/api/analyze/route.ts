@@ -1,11 +1,9 @@
 import { NextResponse } from "next/server";
 import { join, extname } from "path";
 import { promises as fs } from "fs";
-import { createRequire } from "module";
-const require = createRequire(import.meta.url);
-// Use CommonJS import to avoid ESM default export mismatch under Turbopack
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const pdfParse: (data: Buffer) => Promise<{ text: string }> = require("pdf-parse");
+// Lazy-load pdf-parse to avoid module evaluation issues during build
+// Turbopack may attempt to evaluate the route module at build time; deferring
+// the import keeps heavy/native modules out of the initial evaluation.
 import { parseStringPromise } from "xml2js";
 
 export const runtime = "nodejs";
@@ -34,6 +32,8 @@ function getDataPath() {
 
 async function parsePDF(filePath: string): Promise<Partial<Invoice>> {
   try {
+    const mod: any = await import("pdf-parse");
+    const pdfParse: (data: Buffer) => Promise<{ text: string }> = (mod?.default ?? mod) as any;
     const data = await fs.readFile(filePath);
     const parsed = await pdfParse(data);
     const text = parsed.text;
